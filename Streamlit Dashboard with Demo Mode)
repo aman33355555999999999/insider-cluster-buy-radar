@@ -1,0 +1,42 @@
+import pandas as pd
+import streamlit as st
+from detector import detect_cluster_buys
+
+st.set_page_config(page_title="Insider Cluster-Buy Radar", layout="wide")
+st.title("Insider Cluster-Buy Radar")
+st.caption("Detects stocks where multiple executives buy shares within a rolling time window.")
+
+
+@st.cache_data
+def load_sample_data() -> pd.DataFrame:
+    return pd.DataFrame([
+        # Strong cluster buy (NVDA - 3 insiders in 5 days)
+        {"ticker": "NVDA", "insider_name": "Alice Chen", "title": "CFO", "transaction_date": "2026-12-10", "transaction_type": "P", "shares": 1500, "price": 132.50},
+        {"ticker": "NVDA", "insider_name": "Bob Miller", "title": "VP Eng", "transaction_date": "2026-12-12", "transaction_type": "P", "shares": 800, "price": 134.00},
+        {"ticker": "NVDA", "insider_name": "Carol Diaz", "title": "Director", "transaction_date": "2026-12-15", "transaction_type": "P", "shares": 2000, "price": 131.20},
+        # Strong cluster buy (TATAMOTORS - 3 insiders in 7 days)
+        {"ticker": "TATAMOTORS", "insider_name": "R. Sharma", "title": "CEO", "transaction_date": "2026-12-18", "transaction_type": "P", "shares": 5000, "price": 910.00},
+        {"ticker": "TATAMOTORS", "insider_name": "P. Nair", "title": "CFO", "transaction_date": "2026-12-21", "transaction_type": "P", "shares": 2500, "price": 915.00},
+        {"ticker": "TATAMOTORS", "insider_name": "K. Verma", "title": "Director", "transaction_date": "2026-12-24", "transaction_type": "P", "shares": 1800, "price": 920.00},
+        # Isolated buy (should NOT trigger)
+        {"ticker": "AAPL", "insider_name": "Dan Lee", "title": "SVP", "transaction_date": "2026-12-20", "transaction_type": "P", "shares": 400, "price": 225.00},
+    ])
+
+
+# Sidebar controls
+st.sidebar.header("Detection Parameters")
+window_days = st.sidebar.slider("Rolling Window (days)", min_value=3, max_value=30, value=14)
+min_insiders = st.sidebar.slider("Minimum Distinct Insiders", min_value=2, max_value=6, value=3)
+min_value = st.sidebar.number_input("Minimum Total Value", min_value=0, value=50000, step=10000)
+
+df = load_sample_data()
+alerts = detect_cluster_buys(df, window_days=window_days, min_insiders=min_insiders, min_total_value=min_value)
+
+st.subheader(f"Active Alerts ({len(alerts)})")
+if alerts.empty:
+    st.info("No cluster buys match the current filters.")
+else:
+    st.dataframe(alerts, use_container_width=True, hide_index=True)
+
+with st.expander("View Raw Insider Filings"):
+    st.dataframe(df, use_container_width=True, hide_index=True)
