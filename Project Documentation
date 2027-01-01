@@ -1,0 +1,22 @@
+# Insider Cluster-Buy Radar
+
+A fintech signal engine that detects **cluster buys**—when multiple executives at the same company purchase their own stock within a rolling time window.
+
+## Key Features
+- **Sliding-Window Detection:** $O(n)$ two-pointer rolling window per ticker (after sorting) to flag clusters of distinct insiders meeting a configurable minimum value threshold.
+- **PostgreSQL Schema:** Normalized `insider_trades` table with a composite index on `(ticker, transaction_date)` and deduplication constraints.
+- **Interactive Dashboard:** Built with Streamlit, including a built-in demo mode so anyone can explore the app immediately without setting up a local database.
+
+## Tech Stack
+- **Language:** Python
+- **Data & Algorithm:** pandas, two-pointer sliding window
+- **Database:** PostgreSQL (`psycopg2`)
+- **Frontend:** Streamlit
+- **Testing & CI:** pytest, GitHub Actions
+
+## Quickstart
+```bash
+git clone [https://github.com/YOUR-USERNAME/insider-cluster-buy-radar.git](https://github.com/YOUR-USERNAME/insider-cluster-buy-radar.git)
+cd insider-cluster-buy-radar
+pip install -r requirements.txt
+streamlit run src/app.py
