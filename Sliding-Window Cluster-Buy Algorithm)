@@ -1,0 +1,70 @@
+from collections import defaultdict
+import pandas as pd
+
+
+def detect_cluster_buys(
+    df: pd.DataFrame,
+    window_days: int = 14,
+    min_insiders: int = 3,
+    min_total_value: float = 50_000.0,
+) -> pd.DataFrame:
+    """
+    Expects columns:
+      ticker, insider_name, title, transaction_date, transaction_type, shares, price
+    Returns one alert row per detected cluster buy.
+    """
+    buys = df[df["transaction_type"] == "P"].copy()
+    if buys.empty:
+        return pd.DataFrame()
+
+    buys["transaction_date"] = pd.to_datetime(buys["transaction_date"])
+    buys["total_value"] = buys["shares"] * buys["price"]
+    buys = buys.sort_values(["ticker", "transaction_date"]).reset_index(drop=True)
+
+    alerts = []
+
+    for ticker, group in buys.groupby("ticker"):
+        records = group.to_dict("records")
+        left = 0
+        insider_counts = defaultdict(int)
+        running_value = 0.0
+        best_alert = None
+
+        for right, rec in enumerate(records):
+            insider_counts[rec["insider_name"]] += 1
+            running_value += rec["total_value"]
+
+            # Shrink window from the left if outside window_days
+            while (rec["transaction_date"] - records[left]["transaction_date"]).days > window_days:
+                l_rec = records[left]
+                insider_counts[l_rec["insider_name"]] -= 1
+                if insider_counts[l_rec["insider_name"]] == 0:
+                    del insider_counts[l_rec["insider_name"]]
+                running_value -= l_rec["total_value"]
+                left += 1
+
+            distinct_insiders = len(insider_counts)
+            if distinct_insiders >= min_insiders and running_value >= min_total_value:
+                candidate = {
+                    "ticker": ticker,
+                    "start_date": records[left]["transaction_date"].date(),
+                    "end_date": rec["transaction_date"].date(),
+                    "distinct_insiders": distinct_insiders,
+                    "insiders": ", ".join(sorted(insider_counts.keys())),
+                    "total_value": round(running_value, 2),
+                }
+                # Keep the strongest window per ticker to avoid duplicate alerts
+                if best_alert is None or candidate["distinct_insiders"] >= best_alert["distinct_insiders"]:
+                    best_alert = candidate
+
+        if best_alert:
+            alerts.append(best_alert)
+
+    if not alerts:
+        return pd.DataFrame()
+
+    return (
+        pd.DataFrame(alerts)
+        .sort_values(["distinct_insiders", "total_value"], ascending=False)
+        .reset_index(drop=True)
+    )
